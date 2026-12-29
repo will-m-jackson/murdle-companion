@@ -1,0 +1,95 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Murdle • Scenario board</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f7f4ed;color:#202d2b;font:14px system-ui;-webkit-text-size-adjust:100%}main{max-width:760px;margin:auto;padding:10px 10px 36px}
+header,.line{display:flex;align-items:center;gap:6px;margin:7px 0}h1{font:bold 32px Georgia;letter-spacing:-1.6px;margin:0 auto 0 0}h1 i{color:#ad412c}header{border-bottom:2px solid;padding-bottom:10px}
+button,input,select{font:inherit;color:inherit;background:#fffdf8;border:1px solid #cbc9be;border-radius:9px;padding:8px;min-height:40px;min-width:0}button{touch-action:manipulation;cursor:pointer;font-weight:600}button:disabled{opacity:.4}button.on,#apply{background:var(--ink,#203e38);color:white;border-color:transparent}
+.line button{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.layers button{color:var(--ink);border-bottom:3px solid;font-size:16px}.layers .on{color:white;border-color:var(--ink)}.dead{text-decoration:line-through;opacity:.6}
+small,footer{color:#53645e;font-size:12px}footer{text-align:center;margin:15px}#status{flex:2;overflow-wrap:anywhere}.warn{color:#aa3226}
+.scroll{overflow:auto;max-height:70dvh;margin-top:12px}.board{display:grid;width:max-content;margin:auto;isolation:isolate;padding-bottom:2px}
+.group,.side{background:#23423d;color:white;text-transform:uppercase;text-align:center;font:bold 10px/18px system-ui;letter-spacing:1px;overflow:hidden;border-right:1px solid ivory}
+.side,.colname{writing-mode:vertical-rl;transform:rotate(180deg)}.side{border-top:1px solid ivory}
+.rowname,.colname{background:#eae6db;font-size:12px;font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:right;padding:4px;line-height:calc(var(--cell) - 8px)}
+.colname{text-align:left;position:sticky;top:0;z-index:2}.rowname{position:sticky;left:0;z-index:2}
+#zoom{align-self:center;justify-self:center;border-radius:30px;font-size:12px}
+.cell{position:relative;border-radius:0;min-height:0;padding:0;border:none;box-shadow:inset 0 0 0 .5px #bcbab1;background:#fffefa;font:bold calc(var(--cell)*.68)/1 Arial;display:grid;place-items:center}
+.top{border-top:2px solid}.left{border-left:2px solid}.bottom{border-bottom:2px solid}.right{border-right:2px solid}
+.bad{background:#ffd8ca}.cell:active{background:#bddbd1}.corner{position:absolute;font-size:calc(var(--cell)*.34);font-weight:900;line-height:.84}.c1,.c3{left:0}.c2,.c4{right:0}.c1,.c2,.c5{top:0}.c3,.c4{bottom:0}.c5{left:40%}
+dialog{border:none;border-radius:16px;background:#f7f4ed;color:inherit;width:min(94vw,510px);max-height:90dvh}dialog::backdrop{background:#152c2999}h2{font: bold 25px Georgia;margin:0 auto 0 0}label{display:flex;align-items:center;gap:8px}input{font-size:16px}input[type=checkbox]{width:21px;accent-color:#23423d}#names{display:grid;grid-template-columns:1fr 1fr;gap:10px}section{display:grid;gap:4px;min-width:0}summary{cursor:pointer;padding:10px}p{line-height:1.5}
+@media(max-width:365px){button{font-size:12px;padding:6px}h1{font-size:27px}}
+</style><main><header><h1>Murdle<i>.</i></h1><button id="undo" aria-label="Undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="setup">Setup</button></header><div id="app"></div>
+<dialog><div class="line"><h2>Puzzle setup</h2><button onclick="this.closest('dialog').close()" style="flex:none">Cancel</button></div>
+<div class="line"><select id="size" aria-label="Size"><option value="3">3 × 3</option><option value="4">4 × 4</option><option value="5">5 × 5</option></select><select id="cats" aria-label="Categories"><option value="3">3 categories</option><option value="4">4 categories</option></select><button id="apply">Save</button></div>
+<label><input type="checkbox" id="auto">Auto-cross ticked rows and columns</label><label><input type="checkbox" id="check">Highlight contradictions in active layer</label>
+<p>Changing dimensions clears marks. Undo restores the previous puzzle.</p><div id="names"></div><div class="line"><button id="reset">Clear all marks</button><button onclick="document.querySelector('#apply').click()">Save</button></div></dialog></main><script>
+const $=s=>document.querySelector(s), colors=['#1768bd','#13804d','#a36500','#9837aa','#c53838'];const defaults=[['Suspect A','Suspect B','Suspect C','Suspect D','Suspect E'],['Knife','Rope','Poison','Pistol','Hammer'],['Library','Kitchen','Garden','Study','Cellar'],['Greed','Revenge','Envy','Fear','Love']];const fresh=(n=4,k=3)=>({n,k,names:defaults.map(a=>a.slice(0,n)),cats:['Suspects','Weapons','Locations','Motives'],marks:{},dead:[],active:0,mode:0,overlay:true,auto:false});let s=fresh(),hist=[],saved=true,editing=false;try{let x=JSON.parse(localStorage.getItem('murdle-stepped-v1'));if(x&&x.n&&x.marks)s=x}catch(e){saved=false}const app=$('#app');const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function save(){try{localStorage.setItem('murdle-stepped-v1',JSON.stringify(s));saved=true}catch(e){saved=false}}let redo=[];function checkpoint(){redo=[];hist.push(JSON.stringify(s));if(hist.length>100)hist.shift()}function key(a,b,r,c){return [a,b,r,c].join(':')}function get(a,b,r,c){return s.marks[key(a,b,r,c)]||Array(6).fill(0)}function set(a,b,r,c,i,v){let z=key(a,b,r,c);if(!s.marks[z])s.marks[z]=Array(6).fill(0);s.marks[z][i]=v}function value(a,b,r,c,i){let v=display(a,b,r,c);return v[0]||v[i]||0}const sym=v=>v===1?'×':v===2?'✓':'';function issues(i){let bad=new Set;for(let a=1;a<s.k;a++)for(let b=0;b<a;b++){for(let r=0;r<s.n;r++)for(let direction=0;direction<2;direction++){let cells=Array.from({length:s.n},(_,c)=>direction?[c,r]:[r,c]);let vals=cells.map(([x,y])=>value(a,b,x,y,i));if(vals.every(v=>v===1)||vals.filter(v=>v===2).length>1)cells.forEach(([x,y])=>bad.add(key(a,b,x,y)))}for(let r=0;r<s.n;r++)for(let c=0;c<s.n;c++){let v=get(a,b,r,c);if(i&&v[0]&&v[i]&&v[0]!==v[i])bad.add(key(a,b,r,c))}}return bad}let zoom=false
+function display(a,b,r,c){
+ const v=get(a,b,r,c).slice()
+ if(s.auto) for(let i=0;i<=s.n;i++)if(!v[i]){
+ for(let j=0;j<s.n;j++)if(get(a,b,j,c)[i]===2||get(a,b,r,j)[i]===2){v[i]=1;break}
+ }
+ return v
+}
+function touch(a,b,r,c){
+ let i=s.active
+ if(s.dead.includes(i))return
+ checkpoint()
+ let v=get(a,b,r,c)[i]
+ set(a,b,r,c,i,s.mode?(v===s.mode?0:s.mode):(v+1)%3)
+ render()
+}
+function dimensions(){
+ let w=$('main').clientWidth-22
+ let cell=zoom?46:Math.min(56,Math.floor((w-18-Math.min(96,w*.21))/(s.n*(s.k-1))))
+ app.style.setProperty('--cell',cell+'px')
+ app.style.setProperty('--label',(zoom?120:Math.min(106,w-18-cell*s.n*(s.k-1)))+'px')
+}
+window.onresize=dimensions
+function render(){
+ save();dimensions()
+ let x=$('.scroll')?.scrollLeft||0,y=$('.scroll')?.scrollTop||0
+ let {n,k,active,mode,overlay}=s,bad=s.check?issues(active):new Set()
+ $('#undo').disabled=!hist.length;$('#redo').disabled=!redo.length
+ let dead=s.dead.includes(active)
+ let h=`<div class="line layers">${Array.from({length:n+1},(_,i)=>`<button data-s="${i}" aria-pressed="${active===i}" aria-label="${i?esc(s.names[0][i-1])+' lies':'Facts'}" style="--ink:${colors[i-1]||'#203e38'};flex:${i?1:1.6}" class="${active===i?'on':''} ${s.dead.includes(i)?'dead':''}">${i?String.fromCharCode(64+i):'Facts'}</button>`).join('')}</div>
+ <div class="line"><span id="status">${active?esc(s.names[0][active-1])+(dead?' · discarded':' lies'):'Confirmed facts'}</span>${active?`<button id="discard">${dead?'Restore':'Discard'}</button>`:''}<button id="overlay" aria-pressed="${overlay}" class="${overlay?'on':''}">Overlay</button></div>
+ <div class="line">${['Cycle','× Cross','✓ Tick'].map((m,i)=>`<button data-mode="${i}" class="${mode===i?'on':''}">${m}</button>`).join('')}</div>
+ ${bad.size?'<b class="warn">Contradiction in highlighted squares</b>':''}`
+// Columns: categories 0..k-2. Rows: categories k-1..1, producing classic upper-left staircase.
+h+=`<div class="scroll"><div class="board" style="grid-template-columns:18px var(--label) repeat(${(k-1)*n},var(--cell));grid-template-rows:18px var(--label) repeat(${(k-1)*n},var(--cell))"><button id="zoom" style="grid-area:1/1/3/3">${zoom?"− Fit":"+ Zoom"}</button>`;for(let b=0;b<k-1;b++){h+=`<div class="group" style="grid-row:1;grid-column:${3+b*n}/span ${n}">${esc(s.cats[b])}</div>`;for(let c=0;c<n;c++)h+=`<div class="colname" style="grid-row:2;grid-column:${3+b*n+c}">${esc(s.names[b][c])}</div>`}for(let a=k-1;a>=1;a--){let block=k-1-a;h+=`<div class="side" style="grid-column:1;grid-row:${3+block*n}/span ${n}">${esc(s.cats[a])}</div>`;for(let r=0;r<n;r++){let row=3+block*n+r;h+=`<div class="rowname" style="grid-column:2;grid-row:${row}">${esc(s.names[a][r])}</div>`;for(let b=0;b<a;b++)for(let c=0;c<n;c++){let v=display(a,b,r,c),classes=['cell',r===0?'top':'',c===0?'left':'',r===n-1?'bottom':'',c===n-1?'right':'',bad.has(key(a,b,r,c))?'bad':''].join(' ');h+=`<button class="${classes}" style="grid-row:${row};grid-column:${3+b*n+c}" data-cell="${a},${b},${r},${c}" aria-label="${esc(s.names[a][r]+' and '+s.names[b][c])}"><span class="center" style="${false?'color:'+colors[active-1]:''}">${sym(v[0])}</span>`;for(let j=1;j<=n;j++)if(v[j]&&!s.dead.includes(j)&&(overlay||active===j))h+=`<span class="corner c${j}" style="color:${colors[j-1]}">${sym(v[j])}</span>`;h+='</button>'}}}h+='</div></div>'; h+=`<footer>${saved?'✓ Saved locally':'Storage unavailable'} · ${n} × ${n} · ${k} categories</footer>
+ <details><summary>How to use the board</summary><p>Tap a square to cycle through cross, tick and blank. With Cross or Tick selected, tap twice to clear. Facts go in the centre.</p>
+ ${s.names[0].map((name,i)=>`<div style="color:${colors[i]}"><b>${String.fromCharCode(65+i)}</b> · ${esc(name)} lies · ${['top left','top right','bottom left','bottom right','top centre'][i]}</div>`).join('')}
+ <p>Turn Overlay off to isolate the selected layer with facts. Select a discarded letter to restore it. Zoom for larger squares. Setup lets you edit names and enable checks for duplicate ticks, fully crossed lines and conflicts with facts. No answers are filled in.</p></details>`
+ app.innerHTML=h
+ $('.scroll').scrollTo(x,y)
+ for(let e of document.querySelectorAll('[data-cell]'))e.onclick=()=>touch(...e.dataset.cell.split(',').map(Number))
+ for(let e of document.querySelectorAll('[data-s]'))e.onclick=()=>{s.active=+e.dataset.s;render()}
+ for(let e of document.querySelectorAll('[data-mode]'))e.onclick=()=>{s.mode=+e.dataset.mode;render()}
+ $('#zoom').onclick=()=>{zoom=!zoom;render();$('.scroll').scrollTo(0,0)}
+ $('#overlay').onclick=()=>{s.overlay=!overlay;render()}
+ if(active)$('#discard').onclick=()=>{checkpoint();s.dead=dead?s.dead.filter(i=>i!==active):[...s.dead,active];s.active=0;render()}
+}
+function travel(from,to){if(from.length){to.push(JSON.stringify(s));s=JSON.parse(from.pop());render()}}
+$('#undo').onclick=()=>travel(hist,redo)
+$('#redo').onclick=()=>travel(redo,hist)
+const dialog=$('dialog')
+function fields(){
+ for(let el of document.querySelectorAll('[data-item]'))el.hidden=+el.dataset.item>=+$('#size').value
+ $('section:last-child').hidden=$('#cats').value==='3'
+}
+$('#size').onchange=$('#cats').onchange=fields
+$('#setup').onclick=()=>{
+ $('#size').value=s.n;$('#cats').value=s.k;$('#auto').checked=s.auto;$('#check').checked=!!s.check
+ $('#names').innerHTML=defaults.map((list,a)=>`<section><b>${esc(s.cats[a])}</b>${list.map((name,i)=>`<input data-item="${i}" id="i${a}${i}" aria-label="${esc(s.cats[a])} ${i+1}" value="${esc(s.names[a][i]||name)}">`).join('')}</section>`).join('')
+ fields();dialog.showModal()
+}
+function clearMarks(){s.marks={};s.active=0;s.dead=[]}
+$('#reset').onclick=()=>{if(confirm('Clear facts and all scenarios?')){checkpoint();clearMarks();dialog.close();render()}}
+$('#apply').onclick=()=>{
+ checkpoint()
+ let n=+$('#size').value,k=+$('#cats').value
+ if(n!==s.n||k!==s.k)clearMarks()
+ s.n=n;s.k=k;s.auto=$('#auto').checked;s.check=$('#check').checked
+ s.names=defaults.map((list,a)=>list.slice(0,n).map((name,i)=>$('#i'+a+i).value.trim()||name))
+ dialog.close();render()
+}
+render()
+</script></html>

@@ -123,6 +123,15 @@ $('#size').onchange=$('#cats').onchange=fields
 $('#setup').onclick=()=>{
  $('#size').value=s.n;$('#cats').value=s.k;$('#auto').checked=s.auto;$('#check').checked=!!s.check
  $('#names').innerHTML=defaults.map((list,a)=>`<section><b>${esc(s.cats[a])}</b>${list.map((name,i)=>`<input data-item="${i}" id="i${a}${i}" aria-label="${esc(s.cats[a])} ${i+1}" value="${esc(s.names[a][i]||name)}">`).join('')}</section>`).join('')
+ for(const input of document.querySelectorAll('#names input')){
+  let firstTap=false
+  input.onpointerdown=()=>{firstTap=document.activeElement!==input}
+  input.onfocus=()=>input.select()
+  input.onclick=()=>{
+   if(firstTap)input.setSelectionRange(0,input.value.length)
+   firstTap=false
+  }
+ }
  fields();dialog.showModal()
 }
 function clearMarks(){s.marks={};s.active=0;s.dead=[]}

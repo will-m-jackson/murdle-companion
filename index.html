@@ -18,7 +18,7 @@ dialog{border:none;border-radius:16px;background:#f7f4ed;color:inherit;width:min
 .cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 #clue{width:min(94vw,360px)}#choices{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}#choices button{font-size:21px;min-height:46px;padding:0}#pair{overflow-wrap:anywhere}
 .center.numbered{font-size:calc(var(--cell)*.49)}.corner.numbered{font-size:calc(var(--cell)*.30)}
-</style><main><header><h1>Murdle<i>.</i></h1><button id="undo" aria-label="Undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="setup">Setup</button></header><div id="app"></div>
+.expanded .scroll{max-height:none}.expanded .rowname,.expanded .colname{font-size:15px}</style><main><header><h1>Murdle<i>.</i></h1><button id="undo" aria-label="Undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="setup">Setup</button></header><div id="app"></div>
 <dialog><div class="line"><h2>Puzzle setup</h2><button onclick="this.closest('dialog').close()" style="flex:none">Cancel</button></div>
 <div class="line"><select id="size" aria-label="Size"><option value="3">3 × 3</option><option value="4">4 × 4</option><option value="5">5 × 5</option></select><select id="cats" aria-label="Categories"><option value="3">3 categories</option><option value="4">4 categories</option></select><button id="apply">Save</button></div>
 <label><input type="checkbox" id="auto">Auto-cross ticked rows and columns</label><label><input type="checkbox" id="check">Highlight contradictions in active layer</label>
@@ -108,7 +108,10 @@ function bindCell(el){
 }
 function dimensions(){
  let w=$('main').clientWidth-22
- let cell=zoom?46:Math.min(56,Math.floor((w-18-Math.min(96,w*.21))/(s.n*(s.k-1))))
+ let cell=Math.min(56,Math.floor((w-18-Math.min(96,w*.21))/(s.n*(s.k-1))))
+ const laptop=matchMedia('(min-width: 600px) and (pointer: fine)').matches
+ if(zoom)cell=laptop?Math.max(Math.ceil(cell*1.2),Math.floor((w-138)/(s.n*(s.k-1)))):46
+ app.classList.toggle('expanded',zoom&&laptop)
  app.style.setProperty('--cell',cell+'px')
  app.style.setProperty('--label',(zoom?120:Math.min(106,w-18-cell*s.n*(s.k-1)))+'px')
 }

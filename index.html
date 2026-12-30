@@ -161,11 +161,27 @@ $('#setup').onclick=()=>{
  $('#size').value=s.n;$('#cats').value=s.k;$('#auto').checked=s.auto;$('#check').checked=!!s.check
  $('#names').innerHTML=defaults.map((list,a)=>`<section><b>${esc(s.cats[a])}</b>${list.map((name,i)=>`<input data-item="${i}" id="i${a}${i}" aria-label="${esc(s.cats[a])} ${i+1}" value="${esc(s.names[a][i]||name)}">`).join('')}</section>`).join('')
  for(const input of document.querySelectorAll('#names input')){
-  let firstTap=false
-  input.onpointerdown=()=>{firstTap=document.activeElement!==input}
+  let firstTap=false, pending
+  const stopSelection=()=>cancelAnimationFrame(pending)
+  input.onblur=input.onkeydown=input.onbeforeinput=stopSelection
+  input.onpointerdown=e=>{
+   stopSelection()
+   firstTap=document.activeElement!==input
+   if(firstTap&&e.pointerType==='mouse'&&e.button===0){
+    // Stop Safari's native mouse selection from collapsing the focus selection.
+    e.preventDefault()
+    input.focus()
+    input.select()
+   }
+  }
   input.onfocus=()=>input.select()
   input.onclick=()=>{
-   if(firstTap)input.setSelectionRange(0,input.value.length)
+   if(firstTap){
+    input.setSelectionRange(0,input.value.length)
+    pending=requestAnimationFrame(()=>{
+     if(document.activeElement===input)input.setSelectionRange(0,input.value.length)
+    })
+   }
    firstTap=false
   }
  }
